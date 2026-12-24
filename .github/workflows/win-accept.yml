@@ -1,0 +1,38 @@
+# 在 GitHub 的一次性云端 Windows 上验收第 11 轮。只在这个分支推送时跑。
+name: win-accept
+on:
+  push:
+    branches: [main]
+    paths:
+      - "native/win/**"
+      - "tests/fixtures/win-app/**"
+      - ".github/workflows/win-accept.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: win-accept
+  cancel-in-progress: true
+jobs:
+  helper:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 测试台和自动走查
+        working-directory: tests/fixtures/win-app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          gcc -municode -mwindows -o lab.exe main.c
+          node accept.mjs ..\..\..\native\win\bin\mybot-helper.exe lab.exe out 2>&1 | Tee-Object out\accept.log
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-helper
+          path: tests/fixtures/win-app/out
+          retention-days: 3

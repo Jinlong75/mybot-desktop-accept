@@ -1,0 +1,81 @@
+# 在 GitHub 的一次性云端 Mac 上验收“操作电脑”。
+name: mac-accept
+on:
+  push:
+    branches: [main]
+    paths:
+      - "native/mac/**"
+      - "tests/fixtures/mac-app/**"
+      - "tools/**"
+      - ".github/workflows/mac-accept.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-accept
+  cancel-in-progress: true
+jobs:
+  accept:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 编助手和测试台
+        run: |
+          mkdir -p "$RUNNER_TEMP/bench"
+          node tools/build-mac-helper.mjs --host-only
+          node tests/fixtures/mac-app/build.mjs "$RUNNER_TEMP/bench"
+          xcrun swiftc -O tests/fixtures/mac-app/poke.swift -o "$RUNNER_TEMP/poke"
+          codesign -dvvv "build/mac-helper/MyBot 助手.app" 2>&1 | grep -i cdhash
+      - name: 授权前后各查一次
+        run: |
+          h="$PWD/build/mac-helper/MyBot 助手.app"
+          "$h/Contents/MacOS/mybot-helper" --check
+          tests/fixtures/mac-app/ci-grant.sh "$h"
+          "$h/Contents/MacOS/mybot-helper" --check | tee "$RUNNER_TEMP/bench/granted.json"
+          grep -q '"accessibility":true' "$RUNNER_TEMP/bench/granted.json"
+          grep -q '"screen":true' "$RUNNER_TEMP/bench/granted.json"
+      - name: 换了位置还算已授权
+        run: |
+          mkdir -p "$RUNNER_TEMP/moved"
+          cp -R "build/mac-helper/MyBot 助手.app" "$RUNNER_TEMP/moved/"
+          "$RUNNER_TEMP/moved/MyBot 助手.app/Contents/MacOS/mybot-helper" --check | tee "$RUNNER_TEMP/bench/moved.json"
+          rm -rf "$RUNNER_TEMP/moved"
+          grep -q '"accessibility":true' "$RUNNER_TEMP/bench/moved.json"
+          grep -q '"screen":true' "$RUNNER_TEMP/bench/moved.json"
+      - name: 测试台 10 次
+        run: |
+          b="$RUNNER_TEMP/bench"
+          (screencapture -v -V 240 "$b/accept.mov" >/dev/null 2>&1 &)
+          node tests/fixtures/mac-app/accept.mjs "$PWD/build/mac-helper/MyBot 助手.app" "$b" 10 | tee "$b/accept.json"
+      - name: 让位、停止、三个系统应用
+        if: always()
+        run: |
+          b="$RUNNER_TEMP/bench"
+          (screencapture -v -V 150 "$b/live.mov" >/dev/null 2>&1 &)
+          node tests/fixtures/mac-app/live.mjs "$PWD/build/mac-helper/MyBot 助手.app" "$b" "$RUNNER_TEMP/poke" | tee "$b/live.json"
+      - name: 像素检查
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/bench"
+          node "$GITHUB_WORKSPACE/tests/fixtures/mac-app/pixels.mjs" shot-*.jpg screen-*.png | tee pixels.json
+      - name: 清掉授权以后要重新打开
+        if: always()
+        run: |
+          tccutil reset Accessibility com.mybot.helper
+          tccutil reset ScreenCapture com.mybot.helper
+          "build/mac-helper/MyBot 助手.app/Contents/MacOS/mybot-helper" --check | tee "$RUNNER_TEMP/bench/reset.json"
+          sleep 20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/bench/*.json
+            ${{ runner.temp }}/bench/*.jpg
+            ${{ runner.temp }}/bench/*.png
+            ${{ runner.temp }}/bench/*.mov

@@ -1,0 +1,25 @@
+#include <winver.h>
+1 ICON "../../build/icon.ico"
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "CompanyName", "MyBot"
+      VALUE "FileDescription", "MyBot 助手"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "ProductName", "MyBot"
+      VALUE "ProductVersion", "1.0.0"
+      VALUE "OriginalFilename", "mybot-helper.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0804, 1200
+  END
+END
