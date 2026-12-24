@@ -45,6 +45,10 @@ jobs:
           Try-It "放大150" { .\stage.exe scale 150 }
           Try-It "150下走查" { .\stage.exe plain node accept.mjs $helper lab.exe out\s150 }
           Try-It "管理员窗口" { node elevated.mjs stage.exe $helper lab.exe }
+          Try-It "管理员窗口2" { node elevated.mjs stage.exe $helper lab.exe }
+          Try-It "管理员窗口3" { node elevated.mjs stage.exe $helper lab.exe }
+          Try-It "没给字1" { $env:NO_WORDS=1; node elevated.mjs stage.exe $helper lab.exe }
+          Try-It "没给字2" { node elevated.mjs stage.exe $helper lab.exe }
           Write-Output "==== 系统记下的崩溃"
           Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error','Windows Error Reporting','Application Hang'} -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }
           Write-Output "==== 没过的：$($bad -join '、')"

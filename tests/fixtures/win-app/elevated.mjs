@@ -44,7 +44,11 @@ check(
   "截管理员窗口会说碰不了",
   (await call("shot", { app, maxWidth: 800 })).error === "app_elevated",
 );
-await call("begin", { words: { working: "正在操作", paused: "先停下了" } });
+await call("begin", {
+  words: process.env.NO_WORDS
+    ? {}
+    : { working: "正在操作", paused: "先停下了" },
+});
 const front = await call("front");
 check("看得出用户在用管理员窗口", front.app === app);
 const done = await call("act", { app, do: "key", text: "enter" });
