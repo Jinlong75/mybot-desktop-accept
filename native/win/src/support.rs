@@ -53,6 +53,11 @@ pub fn emit(value: &Value) {
     let _ = writeln!(out, "{value}").and_then(|()| out.flush());
 }
 
+/// 给开发的人看的，MyBot 不读。没有标准错误时写不进去，不能因此崩掉。
+pub fn log(line: &str) {
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
+
 pub fn answer(id: i64, result: Outcome<Value>) {
     emit(&match result {
         Ok(mut value) => {

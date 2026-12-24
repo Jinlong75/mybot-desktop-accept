@@ -1,7 +1,13 @@
 // 在真的 Windows 上把助手的每样本事走一遍：node accept.mjs <mybot-helper.exe> <lab.exe> [放截图的文件夹]
 // 期间别碰鼠标键盘。全部通过退出码是 0。
 import { spawn } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as wait } from "node:timers/promises";
@@ -21,10 +27,19 @@ const said = () => {
 };
 
 const helper = spawn(exe, [], { stdio: ["pipe", "pipe", "inherit"] });
+// 来回说了什么全记下来，没过的时候不用再跑一遍才知道原因。
+if (out) mkdirSync(out, { recursive: true });
+const note = (way, line) =>
+  out &&
+  appendFileSync(
+    join(out, "calls.log"),
+    `${new Date().toISOString().slice(14, 23)} ${way} ${line.slice(0, 6000)}\n`,
+  );
 const waiting = new Map();
 const events = [];
 let next = 1;
 createInterface({ input: helper.stdout }).on("line", (line) => {
+  note("<", line);
   const message = JSON.parse(line);
   if (message.event) events.push(message);
   waiting.get(message.id)?.(message);
@@ -40,7 +55,9 @@ const call = (op, input = {}) =>
       clearTimeout(timer);
       resolve(message);
     });
-    helper.stdin.write(`${JSON.stringify({ ...input, id, op })}\n`);
+    const line = JSON.stringify({ ...input, id, op });
+    note(">", line);
+    helper.stdin.write(`${line}\n`);
   });
 
 let failed = 0;
@@ -87,7 +104,7 @@ const print = () =>
         `${"  ".repeat(node.depth)}${node.ref} ${node.role} “${node.name}” ${node.value ?? ""}`,
     )
     .join("\n");
-console.log(print());
+console.log(print() ?? look);
 
 check("读到窗口标题", look.windows?.[0]?.title === "测试台", look.windows);
 const send = find("AXButton", "发送");

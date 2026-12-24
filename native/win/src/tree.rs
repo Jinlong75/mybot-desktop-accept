@@ -1,5 +1,6 @@
 //! 读控件。名字用 Mac 上的那一套（AXButton、AXTextField……），这样判断动作轻重、写成文字的代码两边共用。
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -301,23 +302,45 @@ pub fn join_com() {
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
 }
 
+/// 第一次在真的 Windows 上跑时，两个线程同时去准备，一个成了、一个没成，原因没查到。先排队，免得互相碰上。
+static ONE_BY_ONE: Mutex<()> = Mutex::new(());
+
 impl Automation {
-    pub fn new() -> windows::core::Result<Self> {
+    /// 准备好读控件的那一套。不成就隔一会儿再试，原因写到标准错误里。
+    pub fn start() -> Option<Self> {
+        for attempt in 1..=3 {
+            let made = {
+                let _one = ONE_BY_ONE.lock();
+                Self::new()
+            };
+            match made {
+                Ok(auto) => return Some(auto),
+                Err((step, error)) => {
+                    log(&format!("automation {step} 0x{:08x} {} (attempt {attempt})", error.code().0, error.message()));
+                    wait(100 * attempt);
+                }
+            }
+        }
+        None
+    }
+    fn new() -> Result<Self, (&'static str, windows::core::Error)> {
+        let at = |step| move |error| (step, error);
         unsafe {
             let api: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)
-                .or_else(|_| CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER))?;
+                .or_else(|_| CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER))
+                .map_err(at("create"))?;
             if let Ok(newer) = api.cast::<IUIAutomation2>() {
                 // 应用没反应时别一直等；按按钮时也不用先把它的窗口叫到前面。
                 let _ = newer.SetConnectionTimeout(2000);
                 let _ = newer.SetTransactionTimeout(3000);
                 let _ = newer.SetAutoSetFocus(false);
             }
-            let cache = api.CreateCacheRequest()?;
+            let cache = api.CreateCacheRequest().map_err(at("cache"))?;
             for id in WANTED {
                 let _ = cache.AddProperty(*id);
             }
-            let all = api.ControlViewCondition().or_else(|_| api.CreateTrueCondition())?;
-            let walker = api.ControlViewWalker().or_else(|_| api.CreateTreeWalker(&all))?;
+            let all = api.ControlViewCondition().or_else(|_| api.CreateTrueCondition()).map_err(at("condition"))?;
+            let walker = api.ControlViewWalker().or_else(|_| api.CreateTreeWalker(&all)).map_err(at("walker"))?;
             Ok(Self { walker, all, cache, api })
         }
     }

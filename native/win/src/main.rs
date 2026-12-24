@@ -31,18 +31,29 @@ fn main() {
     }
     tree::join_com();
     let work = worker(|| {
-        let mut desk = tree::Automation::new().map(desk::Desk::new);
-        move |op, request| match &mut desk {
-            Ok(desk) => desk.run(op, request),
-            Err(_) => no("helper_failed"),
+        let mut desk = None;
+        move |op, request| {
+            // 没准备成就下一次请求时再试，不能一次失败就一直用不了。
+            if desk.is_none() {
+                desk = tree::Automation::start().map(desk::Desk::new);
+            }
+            match &mut desk {
+                Some(desk) => desk.run(op, request),
+                None => no("helper_failed"),
+            }
         }
     });
     // 看用户在用哪个应用，和正在做的事互不等。
     let side = worker(|| {
-        let auto = tree::Automation::new();
-        move |_, request| match &auto {
-            Ok(auto) => front::run(auto, request),
-            Err(_) => no("helper_failed"),
+        let mut auto = None;
+        move |_, request| {
+            if auto.is_none() {
+                auto = tree::Automation::start();
+            }
+            match &auto {
+                Some(auto) => front::run(auto, request),
+                None => no("helper_failed"),
+            }
         }
     });
     std::thread::spawn(move || {
