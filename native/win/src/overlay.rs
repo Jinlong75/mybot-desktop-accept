@@ -210,6 +210,9 @@ fn layout(dpi: i32) -> Layout {
     let face = FACE.lock().unwrap();
     let px = |n: i32| n * dpi / 96;
     let width = |text: &str| unsafe {
+        if text.is_empty() {
+            return 0;
+        }
         let dc = GetDC(None);
         let font = font(dpi);
         let old = SelectObject(dc, font.into());
@@ -310,6 +313,10 @@ unsafe fn paint_status(dc: HDC, dpi: i32) {
         let old = SelectObject(dc, font.into());
         SetBkMode(dc, TRANSPARENT);
         let write = |text: &str, at: Rect, ink: COLORREF, how: DRAW_TEXT_FORMAT| {
+            // 没有字时交出去的是个空地址，系统画的时候会崩。
+            if text.is_empty() {
+                return;
+            }
             SetTextColor(dc, ink);
             let mut letters: Vec<u16> = text.encode_utf16().collect();
             let mut at = RECT { left: at.x, top: at.y, right: at.x + at.w, bottom: at.y + at.h };
