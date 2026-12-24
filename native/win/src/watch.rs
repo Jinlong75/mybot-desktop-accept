@@ -10,9 +10,9 @@ use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PostThreadMessageW,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_MOUSEMOVE, WM_QUIT,
-    WM_SYSKEYUP,
+    CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT,
+    PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
+    WM_MOUSEMOVE, WM_QUIT, WM_SYSKEYUP,
 };
 
 use crate::input::OWN;
@@ -32,6 +32,14 @@ struct State {
     at: Option<(i32, i32)>,
     escape: Option<Instant>,
     escape_down: bool,
+    /// 到这一刻为止，程序发出来的鼠标键盘算自己的，见 ours。
+    ours: Instant,
+}
+impl State {
+    /// 带记号的是自己发的。injected 是说这一下由程序发出，不是手按的。
+    fn is_own(&self, mark: usize, injected: bool) -> bool {
+        mark == OWN || injected && Instant::now() < self.ours
+    }
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 /// begin 和 end 一次只做一个，免得边框和监听留在那里。
@@ -53,7 +61,17 @@ fn with<T>(body: impl FnOnce(&mut State) -> T) -> T {
         at: None,
         escape: None,
         escape_down: false,
+        ours: now,
     }))
+}
+
+/// 请系统替我们按一下时用。点开菜单这类，系统会自己发几个没有记号的键，不能当成用户在动。
+/// 对方迟迟不回话时只算头一秒；手按的键任何时候都算用户的。
+pub fn ours<T>(body: impl FnOnce() -> T) -> T {
+    with(|state| state.ours = Instant::now() + Duration::from_secs(1));
+    let out = body();
+    with(|state| state.ours = Instant::now() + Duration::from_millis(150));
+    out
 }
 
 /// 往外说话不能卡住监听，不然用户的鼠标键盘会跟着卡。
@@ -209,7 +227,7 @@ unsafe extern "system" fn on_mouse(code: i32, kind: WPARAM, data: LPARAM) -> LRE
     unsafe {
         if code == HC_ACTION as i32 {
             let event = &*(data.0 as *const MSLLHOOKSTRUCT);
-            let own = event.dwExtraInfo == OWN;
+            let own = with(|state| state.is_own(event.dwExtraInfo, event.flags & LLMHF_INJECTED != 0));
             if kind.0 as u32 == WM_MOUSEMOVE {
                 let counts = with(|state| {
                     let to = (event.pt.x, event.pt.y);
@@ -236,7 +254,8 @@ unsafe extern "system" fn on_key(code: i32, kind: WPARAM, data: LPARAM) -> LRESU
     unsafe {
         if code == HC_ACTION as i32 {
             let event = &*(data.0 as *const KBDLLHOOKSTRUCT);
-            if event.dwExtraInfo != OWN {
+            let injected = event.flags.contains(LLKHF_INJECTED);
+            if !with(|state| state.is_own(event.dwExtraInfo, injected)) {
                 pressed(kind.0 as u32, event);
             }
         }
@@ -273,4 +292,22 @@ fn pressed(kind: u32, event: &KBDLLHOOKSTRUCT) {
         }
     }
     hold("key", event.time);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_its_own_input_from_the_user() {
+        let own = |mark, injected| with(|state| state.is_own(mark, injected));
+        assert!(own(OWN, true));
+        assert!(!own(0, true), "别的程序发的算用户在动");
+        // 系统替我们点菜单时发的键没有记号。
+        assert!(ours(|| own(0, true)));
+        assert!(!ours(|| own(0, false)), "手按的什么时候都算用户的");
+        assert!(own(0, true), "晚到一点点的也算自己的");
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!own(0, true));
+    }
 }

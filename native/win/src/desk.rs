@@ -93,7 +93,7 @@ fn attempt<P: Interface>(
     body: impl FnOnce(P) -> windows::core::Result<()>,
 ) -> Outcome<Option<()>> {
     let Ok(pattern) = (unsafe { element.GetCurrentPatternAs::<P>(id) }) else { return Ok(None) };
-    match body(pattern) {
+    match watch::ours(|| body(pattern)) {
         Ok(()) => Ok(Some(())),
         // 弹出对话框的按钮会等到对话框关掉才回话，当作已经按下。
         Err(error) if error.code() == LATE => Ok(Some(())),
@@ -516,6 +516,8 @@ impl Desk {
         // 挨个试，成了一种就不再试别的。一行的“按下”是选中它；直接触发会像双击一样打开。
         type Way<'a> = &'a dyn Fn() -> Outcome<Option<()>>;
         let ways: &[Way] = match node.role {
+            // 老式列表用程序选中时不告诉应用，应用会当作没选，要真的点一下。
+            "AXRow" if self.is_plain_list_row(target) => &[],
             "AXRow" => &[&select],
             "AXRadioButton" => &[&select, &invoke],
             "AXCheckBox" => &[&toggle, &invoke],
@@ -529,6 +531,14 @@ impl Desk {
             }
         }
         self.mouse(target, app, 1, false)
+    }
+
+    fn is_plain_list_row(&self, row: &Item) -> bool {
+        self.auto
+            .parent(row)
+            .and_then(|list| unsafe { list.CurrentNativeWindowHandle() }.ok())
+            .filter(|hwnd| !hwnd.is_invalid())
+            .is_some_and(|hwnd| is_plain_list(&class_of(hwnd)))
     }
 
     fn mouse(&self, target: &Item, app: &str, count: u32, right: bool) -> Outcome<&'static str> {
@@ -572,7 +582,7 @@ impl Desk {
         }
         let has_it = || look(target, true).is_some_and(|node| node.focused);
         front(self.auto.root_window(target).ok_or(Problem("stale_ref"))?)?;
-        if has_it() || unsafe { target.SetFocus() }.is_ok() && until(400, has_it) {
+        if has_it() || watch::ours(|| unsafe { target.SetFocus() }).is_ok() && until(400, has_it) {
             return Ok(());
         }
         self.mouse(target, app, 1, false)?;
@@ -680,6 +690,11 @@ fn is_popup(hwnd: HWND) -> bool {
     let style = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
     class_of(hwnd) == "#32768" || style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0
 }
+/// 系统自带的列表和下拉框里的列表；包了一层的（像 WindowsForms10.LISTBOX.app）也是。
+fn is_plain_list(class: &str) -> bool {
+    let class = class.to_ascii_lowercase();
+    class.contains("listbox") || class == "combolbox"
+}
 /// 老式对话框里按回车等于按哪个按钮。
 fn default_button(hwnd: HWND) -> Option<String> {
     if class_of(hwnd) != "#32770" {
@@ -694,5 +709,20 @@ fn default_button(hwnd: HWND) -> Option<String> {
         }
         let button = GetDlgItem(Some(hwnd), (answer & 0xFFFF) as i32).ok()?;
         Some(title_of(button).replace('&', "")).filter(|text| !text.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_lists() {
+        for class in ["ListBox", "ComboLBox", "WindowsForms10.LISTBOX.app.0.141b42a_r6_ad1"] {
+            assert!(is_plain_list(class), "{class}");
+        }
+        for class in ["SysListView32", "SysTreeView32", "Chrome_WidgetWin_1", ""] {
+            assert!(!is_plain_list(class), "{class}");
+        }
     }
 }

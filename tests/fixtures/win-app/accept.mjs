@@ -67,8 +67,8 @@ const check = (name, ok, seen) => {
     `${ok ? "通过" : "没过"}  ${name}${ok ? "" : `  看到的：${JSON.stringify(seen)?.slice(0, 1500)}`}`,
   );
 };
-const until = async (done) => {
-  for (let i = 0; i < 40; i++) {
+const until = async (done, times = 40) => {
+  for (let i = 0; i < times; i++) {
     const value = await done();
     if (value) return value;
     await wait(100);
@@ -244,6 +244,22 @@ const ahead = await call("front");
 check("知道用户在用哪个应用", ahead.app === APP, ahead);
 const detail = await call("front", { detail: APP, secret: "密码" });
 check("窗口标题", detail.title === "测试台", detail);
+// 别的程序发来一下按键（F15，没有应用会理它），要当成用户在动。
+spawn(
+  "powershell",
+  [
+    "-NoProfile",
+    "-Command",
+    "Add-Type -A System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('{F15}')",
+  ],
+  { stdio: "ignore", windowsHide: true },
+);
+check(
+  "别人按了键就停手",
+  (await until(() => events.some(({ event }) => event === "user"), 100)) &&
+    (await act({ do: "press", ref: send?.ref })).error === "user_active",
+  events,
+);
 await call("end", { restore: true });
 check(
   "收起以后不能再动手",
