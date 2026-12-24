@@ -143,7 +143,9 @@ await part("最前面的应用", async () => {
   await call("begin", { words });
   const note = await hands.find("AXTextArea", "备注");
   await hands.act("set", note, { text: "选中这一句" });
-  await hands.act("key", note, { text: "cmd+a" });
+  // 测试台没有“编辑”菜单，cmd+a 不管用，用键盘从末尾选到开头。
+  await hands.act("key", note, { text: "cmd+down" });
+  await hands.act("key", null, { text: "cmd+shift+up" });
   const front = await call("front", { detail: APP, secret: "验证码" });
   check(front.title === "测试台", `标题 ${front.title}`);
   check(front.selected === "选中这一句", `选中 ${front.selected}`);
@@ -176,18 +178,26 @@ await part("按住快捷键", async () => {
 bench.kill();
 
 /** 出错时把看到的东西留下来，方便查。 */
-async function look(name, app) {
+async function look(name, app, print) {
   const reply = await ask("read", { app });
   writeFileSync(join(benches, `${name}.json`), JSON.stringify(reply, null, 1));
+  // 产物不一定拿得到，日志里也留一份简短的。
+  if (print)
+    for (const { role, name: label, value, focused } of reply.nodes ?? [])
+      if (label || value || focused)
+        console.error(role, label, value?.slice(0, 80) ?? "", focused ? "←" : "");
   await run("screencapture", ["-x", join(benches, `${name}.png`)]);
 }
 const real = (name, app, body) =>
   part(name, async () => {
     await call("begin", { words });
     try {
-      return await body(handsOn(helper, app));
-    } finally {
+      const got = await body(handsOn(helper, app));
       await look(name, app);
+      return got;
+    } catch (error) {
+      await look(name, app, true);
+      throw error;
     }
   });
 /** 第一次打开时的欢迎页。 */

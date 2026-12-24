@@ -49,14 +49,20 @@ jobs:
       - name: 测试台 10 次
         run: |
           b="$RUNNER_TEMP/bench"
-          (screencapture -v -V 240 "$b/accept.mov" >/dev/null 2>&1 &)
+          screencapture -v -V 150 "$b/accept.mov" >/dev/null 2>&1 &
           node tests/fixtures/mac-app/accept.mjs "$PWD/build/mac-helper/MyBot 助手.app" "$b" 10 | tee "$b/accept.json"
+          # 等录屏自己收尾，提前掐掉文件是坏的。
+          wait
+          ls -la "$b/accept.mov"
       - name: 让位、停止、三个系统应用
         if: always()
         run: |
           b="$RUNNER_TEMP/bench"
-          (screencapture -v -V 150 "$b/live.mov" >/dev/null 2>&1 &)
+          screencapture -v -V 130 "$b/live.mov" >/dev/null 2>&1 &
           node tests/fixtures/mac-app/live.mjs "$PWD/build/mac-helper/MyBot 助手.app" "$b" "$RUNNER_TEMP/poke" | tee "$b/live.json"
+          # 等录屏自己收尾，提前掐掉文件是坏的。
+          wait
+          ls -la "$b/live.mov"
       - name: 像素检查
         if: always()
         run: |
