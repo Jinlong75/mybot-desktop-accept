@@ -200,16 +200,16 @@ const real = (name, app, body) =>
       throw error;
     }
   });
-/** 第一次打开时的欢迎页。 */
+/** 第一次打开时的欢迎页，和问要不要开 iCloud 的弹窗。 */
 async function welcome({ nodes, act }) {
   for (let i = 0; i < 6; i++) {
     const button = (await nodes()).find(
       ({ role, name }) =>
-        role === "AXButton" && /^(Continue|Not Now|继续|以后)$/.test(name),
+        role === "AXButton" &&
+        /^(Continue|Not Now|Cancel|继续|以后|取消)$/.test(name),
     );
-    if (!button) return;
-    await act("press", button);
-    await sleep(1200);
+    if (button) await act("press", button);
+    await sleep(1000);
   }
 }
 

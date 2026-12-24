@@ -17,7 +17,7 @@ concurrency:
 jobs:
   accept:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,11 +46,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/moved"
           grep -q '"accessibility":true' "$RUNNER_TEMP/bench/moved.json"
           grep -q '"screen":true' "$RUNNER_TEMP/bench/moved.json"
-      - name: 测试台 10 次
+      - name: 测试台 20 次
         run: |
           b="$RUNNER_TEMP/bench"
-          screencapture -v -V 150 "$b/accept.mov" >/dev/null 2>&1 &
-          node tests/fixtures/mac-app/accept.mjs "$PWD/build/mac-helper/MyBot 助手.app" "$b" 10 | tee "$b/accept.json"
+          screencapture -v -V 230 "$b/accept.mov" >/dev/null 2>&1 &
+          node tests/fixtures/mac-app/accept.mjs "$PWD/build/mac-helper/MyBot 助手.app" "$b" 20 | tee "$b/accept.json"
           # 等录屏自己收尾，提前掐掉文件是坏的。
           wait
           ls -la "$b/accept.mov"
@@ -58,7 +58,7 @@ jobs:
         if: always()
         run: |
           b="$RUNNER_TEMP/bench"
-          screencapture -v -V 130 "$b/live.mov" >/dev/null 2>&1 &
+          screencapture -v -V 145 "$b/live.mov" >/dev/null 2>&1 &
           node tests/fixtures/mac-app/live.mjs "$PWD/build/mac-helper/MyBot 助手.app" "$b" "$RUNNER_TEMP/poke" | tee "$b/live.json"
           # 等录屏自己收尾，提前掐掉文件是坏的。
           wait

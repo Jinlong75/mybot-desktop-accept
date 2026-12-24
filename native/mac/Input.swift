@@ -16,11 +16,25 @@ final class Input {
     event?.post(tap: .cghidEventTap)
   }
 
-  func click(_ point: CGPoint, count: Int = 1, right: Bool = false) {
+  /// aim 说现在该点哪里，不能点就抛错。鼠标挪过去以后再问一次，目标这一下挪走了就跟过去，不会点在空地方。
+  func click(count: Int = 1, right: Bool = false, aim: () throws -> CGPoint) throws {
     let back = CGEvent(source: nil)?.location
     let button: CGMouseButton = right ? .right : .left
-    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button))
-    wait(0.03)
+    func move(_ place: CGPoint) {
+      post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: place, mouseButton: button))
+    }
+    // 鼠标放回原处。
+    defer { if let back { move(back) } }
+    var point = try aim()
+    var steady = false
+    for _ in 0..<8 where !steady {
+      move(point)
+      wait(0.03)
+      let now = try aim()
+      steady = abs(now.x - point.x) < 2 && abs(now.y - point.y) < 2
+      point = now
+    }
+    if !steady { throw Problem("changed") }
     for time in 1...max(1, count) {
       for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
@@ -30,10 +44,6 @@ final class Input {
       }
     }
     wait(0.05)
-    // 鼠标放回原处。
-    if let back {
-      post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: back, mouseButton: button))
-    }
   }
 
   func wheel(_ point: CGPoint, lines: Int) {

@@ -329,8 +329,10 @@ final class Desk {
       guard let node = look(try under(place, app)) else { throw Problem("stale_ref") }
       if node.secure { throw Problem("user_only_field") }
       try same(node, request)
-      try watcher.check()
-      input.click(place, count: request["count"] as? Int ?? 1)
+      try input.click(count: request["count"] as? Int ?? 1) {
+        try watcher.check()
+        return try point(request, app)
+      }
       how = "mouse"
     default: throw Problem("bad_request")
     }
@@ -404,12 +406,16 @@ final class Desk {
     }
     AXUIElementPerformAction(target, "AXScrollToVisible" as CFString)
     // 会移动的按钮：按下去之前才量位置。
-    guard let node = look(target), !node.frame.isNull, node.frame.width > 0 else { throw Problem("stale_ref") }
-    let place = CGPoint(x: node.frame.midX, y: node.frame.midY)
-    let top = try under(place, app)
-    guard related(top, target) else { throw Problem("covered") }
-    try watcher.check()
-    input.click(place, count: count, right: right)
+    try input.click(count: count, right: right) {
+      // 刚量完它就挪走了，点到的会是别的东西，再量一次。
+      for _ in 0..<3 {
+        guard let node = look(target), !node.frame.isNull, node.frame.width > 0 else { throw Problem("stale_ref") }
+        let place = CGPoint(x: node.frame.midX, y: node.frame.midY)
+        try watcher.check()
+        if related(try under(place, app), target) { return place }
+      }
+      throw Problem("covered")
+    }
     return "mouse"
   }
   /// 点到的是它自己、它里面的字，或者包着它的那一层。
