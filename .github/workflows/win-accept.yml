@@ -30,6 +30,8 @@ jobs:
           gcc -municode -mwindows -o lab.exe main.c
           gcc -municode -o stage.exe stage.c -ladvapi32 -luser32
           $helper = (Resolve-Path ..\..\..\native\win\bin\mybot-helper.exe).Path
+          # 降到普通权限以后也要能往这里写。
+          icacls . /grant "${env:USERNAME}:(OI)(CI)F" /T /Q | Out-Null
           $bad = @()
           function Try-It($name, $command) {
             Write-Output "==== $name"
@@ -43,6 +45,8 @@ jobs:
           Try-It "放大150" { .\stage.exe scale 150 }
           Try-It "150下走查" { .\stage.exe plain node accept.mjs $helper lab.exe out\s150 }
           Try-It "管理员窗口" { node elevated.mjs stage.exe $helper lab.exe }
+          Write-Output "==== 系统记下的崩溃"
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error','Windows Error Reporting','Application Hang'} -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }
           Write-Output "==== 没过的：$($bad -join '、')"
           exit $bad.Count
       - name: 每一句请求和回答
