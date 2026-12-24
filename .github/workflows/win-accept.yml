@@ -28,12 +28,27 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           gcc -municode -mwindows -o lab.exe main.c
-          node accept.mjs ..\..\..\native\win\bin\mybot-helper.exe lab.exe out 2>&1 | Tee-Object out\accept.log
-          exit $LASTEXITCODE
+          gcc -municode -o stage.exe stage.c -ladvapi32 -luser32
+          $helper = (Resolve-Path ..\..\..\native\win\bin\mybot-helper.exe).Path
+          $bad = @()
+          function Try-It($name, $command) {
+            Write-Output "==== $name"
+            & $command 2>&1 | Tee-Object "out\$name.log"
+            if ($LASTEXITCODE -ne 0) { $script:bad += $name }
+          }
+          Try-It "管理员权限" { node accept.mjs $helper lab.exe out\admin }
+          Try-It "普通权限" { .\stage.exe plain node accept.mjs $helper lab.exe out\plain }
+          Try-It "放大125" { .\stage.exe scale 125 }
+          Try-It "125下走查" { .\stage.exe plain node accept.mjs $helper lab.exe out\s125 }
+          Try-It "放大150" { .\stage.exe scale 150 }
+          Try-It "150下走查" { .\stage.exe plain node accept.mjs $helper lab.exe out\s150 }
+          Try-It "管理员窗口" { node elevated.mjs stage.exe $helper lab.exe }
+          Write-Output "==== 没过的：$($bad -join '、')"
+          exit $bad.Count
       - name: 每一句请求和回答
         if: always()
         shell: pwsh
-        run: Get-Content -Encoding utf8 tests\fixtures\win-app\out\calls.log | ForEach-Object { if ($_.Length -gt 1500) { $_.Substring(0, 1500) } else { $_ } }
+        run: Get-ChildItem tests\fixtures\win-app\out\*\calls.log | ForEach-Object { "==== $_"; Get-Content -Encoding utf8 $_ } | ForEach-Object { if ($_.Length -gt 1500) { $_.Substring(0, 1500) } else { $_ } }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
