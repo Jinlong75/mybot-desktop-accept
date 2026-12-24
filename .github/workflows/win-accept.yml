@@ -30,6 +30,10 @@ jobs:
           gcc -municode -mwindows -o lab.exe main.c
           node accept.mjs ..\..\..\native\win\bin\mybot-helper.exe lab.exe out 2>&1 | Tee-Object out\accept.log
           exit $LASTEXITCODE
+      - name: 每一句请求和回答
+        if: always()
+        shell: pwsh
+        run: Get-Content -Encoding utf8 tests\fixtures\win-app\out\calls.log | ForEach-Object { if ($_.Length -gt 1500) { $_.Substring(0, 1500) } else { $_ } }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
